@@ -1,0 +1,215 @@
+# FoxESS Gateway with Multiple Inverters
+# ESPHome sub-device for each inverter (M1 + Q1).
+# Replace serial numbers with actual values.
+
+esphome:
+  name: foxess-gateway
+  friendly_name: FoxESS Gateway
+  devices:
+    - id: inverter_m1
+      name: "FoxESS M1-800-E"
+      relation: via
+    - id: inverter_q1
+      name: "FoxESS Q1-2000-E"
+      relation: via
+
+external_components:
+  - source:
+      type: local
+      path: ../components
+    components: [foxess_gateway]
+
+logger:
+api:
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf
+    version: recommended
+
+wifi:
+  post_connect_roaming: false
+  power_save_mode: none
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: FoxESS-Local
+    password: !secret foxess_ap_password
+    ap_mode: always_on
+    manual_ip:
+      static_ip: 8.209.116.72
+      gateway: 8.209.116.72
+      subnet: 255.255.255.0
+
+# FoxESS local gateway component.
+foxess_gateway:
+  id: foxess
+  listen_address: 8.209.116.72
+  port: 14431
+  max_connections: 4
+  listen_backlog: 4
+  telemetry_timeout: 300
+
+# --- M1 sensors (PV1, PV2 only) ---
+sensor:
+  - platform: foxess_gateway
+    gateway_id: foxess
+    active_connections:
+      name: "Active TLS Sessions"
+    total_registrations:
+      name: "Total Registrations"
+    decoded_frames:
+      name: "Decoded Frames"
+    crc_failures:
+      name: "CRC Errors"
+    dropped_events:
+      name: "Dropped Events"
+    free_heap:
+      name: "Free Heap"
+  - platform: foxess_gateway
+    gateway_id: foxess
+    serial: "M1_SERIAL_NUMBER"
+    ac_power:
+      name: "AC Power"
+      device_id: inverter_m1
+    pv_power:
+      name: "PV Power"
+      device_id: inverter_m1
+    pv1_power:
+      name: "PV1 Power"
+      device_id: inverter_m1
+    pv2_power:
+      name: "PV2 Power"
+      device_id: inverter_m1
+    pv1_voltage:
+      name: "PV1 Voltage"
+      device_id: inverter_m1
+    pv2_voltage:
+      name: "PV2 Voltage"
+      device_id: inverter_m1
+    pv1_current:
+      name: "PV1 Current"
+      device_id: inverter_m1
+    pv2_current:
+      name: "PV2 Current"
+      device_id: inverter_m1
+    temperature:
+      name: "Inverter Temperature"
+      device_id: inverter_m1
+    generation:
+      name: "Lifetime Generation"
+      device_id: inverter_m1
+
+  # --- Q1 sensors (PV1–PV4) ---
+  - platform: foxess_gateway
+    gateway_id: foxess
+    serial: "Q1_SERIAL_NUMBER"
+    ac_power:
+      name: "AC Power"
+      device_id: inverter_q1
+    pv_power:
+      name: "PV Power"
+      device_id: inverter_q1
+    pv1_power:
+      name: "PV1 Power"
+      device_id: inverter_q1
+    pv2_power:
+      name: "PV2 Power"
+      device_id: inverter_q1
+    pv3_power:
+      name: "PV3 Power"
+      device_id: inverter_q1
+    pv4_power:
+      name: "PV4 Power"
+      device_id: inverter_q1
+    pv1_voltage:
+      name: "PV1 Voltage"
+      device_id: inverter_q1
+    pv2_voltage:
+      name: "PV2 Voltage"
+      device_id: inverter_q1
+    pv3_voltage:
+      name: "PV3 Voltage"
+      device_id: inverter_q1
+    pv4_voltage:
+      name: "PV4 Voltage"
+      device_id: inverter_q1
+    pv1_current:
+      name: "PV1 Current"
+      device_id: inverter_q1
+    pv2_current:
+      name: "PV2 Current"
+      device_id: inverter_q1
+    pv3_current:
+      name: "PV3 Current"
+      device_id: inverter_q1
+    pv4_current:
+      name: "PV4 Current"
+      device_id: inverter_q1
+    temperature:
+      name: "Inverter Temperature"
+      device_id: inverter_q1
+    generation:
+      name: "Lifetime Generation"
+      device_id: inverter_q1
+
+# --- Binary sensors ---
+binary_sensor:
+  - platform: foxess_gateway
+    gateway_id: foxess
+    tls_ready:
+      name: "TLS Server Ready"
+    dns_ready:
+      name: "DNS Server Ready"
+  - platform: foxess_gateway
+    gateway_id: foxess
+    serial: "M1_SERIAL_NUMBER"
+    connected:
+      name: "Connected"
+      device_id: inverter_m1
+    telemetry_fresh:
+      name: "Telemetry Fresh"
+      device_id: inverter_m1
+    running:
+      name: "Running"
+      device_id: inverter_m1
+
+  - platform: foxess_gateway
+    gateway_id: foxess
+    serial: "Q1_SERIAL_NUMBER"
+    connected:
+      name: "Connected"
+      device_id: inverter_q1
+    telemetry_fresh:
+      name: "Telemetry Fresh"
+      device_id: inverter_q1
+    running:
+      name: "Running"
+      device_id: inverter_q1
+
+# --- Diagnostics ---
+text_sensor:
+  - platform: foxess_gateway
+    gateway_id: foxess
+    serial: "M1_SERIAL_NUMBER"
+    model:
+      name: "Model"
+      device_id: inverter_m1
+      entity_category: diagnostic
+    firmware:
+      name: "Firmware"
+      device_id: inverter_m1
+      entity_category: diagnostic
+
+  - platform: foxess_gateway
+    gateway_id: foxess
+    serial: "Q1_SERIAL_NUMBER"
+    model:
+      name: "Model"
+      device_id: inverter_q1
+      entity_category: diagnostic
+    firmware:
+      name: "Firmware"
+      device_id: inverter_q1
+      entity_category: diagnostic

@@ -1,0 +1,15 @@
+.esphome/
+.pio/
+.venv/
+__pycache__/
+*.pyc
+secrets.yaml
+components/foxess_gateway/foxess_certificates.h
+certs/*.pem
+certs/*.key
+certs/*.crt
+
+.DS_Store
+.claude/
+.codex/agents/
+.agents/agents/

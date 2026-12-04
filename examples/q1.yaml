@@ -1,0 +1,176 @@
+# FoxESS Q1-2000-E Gateway Configuration
+# ESPHome sub-device for a single Q1 microinverter.
+# Replace "Q1_SERIAL_NUMBER" with the actual inverter serial.
+
+esphome:
+  name: foxess-gateway
+  friendly_name: FoxESS Gateway
+  devices:
+    - id: inverter_q1
+      name: "FoxESS Q1-2000-E"
+      relation: via
+
+external_components:
+  - source:
+      type: local
+      path: ../components
+    components: [foxess_gateway]
+
+logger:
+api:
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf
+    version: recommended
+
+wifi:
+  post_connect_roaming: false
+  power_save_mode: none
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: FoxESS-Local
+    password: !secret foxess_ap_password
+    ap_mode: always_on
+    manual_ip:
+      static_ip: 8.209.116.72
+      gateway: 8.209.116.72
+      subnet: 255.255.255.0
+
+# FoxESS local gateway component.
+foxess_gateway:
+  id: foxess
+  listen_address: 8.209.116.72
+  port: 14431
+  max_connections: 2
+  telemetry_timeout: 300
+
+# --- Inverter sensors (Q1 has PV1–PV4) ---
+sensor:
+  - platform: foxess_gateway
+    gateway_id: foxess
+    active_connections:
+      name: "Active TLS Sessions"
+    total_registrations:
+      name: "Total Registrations"
+    decoded_frames:
+      name: "Decoded Frames"
+    crc_failures:
+      name: "CRC Errors"
+    dropped_events:
+      name: "Dropped Events"
+    free_heap:
+      name: "Free Heap"
+  - platform: foxess_gateway
+    gateway_id: foxess
+    serial: "Q1_SERIAL_NUMBER"
+    ac_power:
+      name: "AC Power"
+      device_id: inverter_q1
+    pv_power:
+      name: "PV Power"
+      device_id: inverter_q1
+    pv1_power:
+      name: "PV1 Power"
+      device_id: inverter_q1
+    pv2_power:
+      name: "PV2 Power"
+      device_id: inverter_q1
+    pv3_power:
+      name: "PV3 Power"
+      device_id: inverter_q1
+    pv4_power:
+      name: "PV4 Power"
+      device_id: inverter_q1
+    pv1_voltage:
+      name: "PV1 Voltage"
+      device_id: inverter_q1
+    pv2_voltage:
+      name: "PV2 Voltage"
+      device_id: inverter_q1
+    pv3_voltage:
+      name: "PV3 Voltage"
+      device_id: inverter_q1
+    pv4_voltage:
+      name: "PV4 Voltage"
+      device_id: inverter_q1
+    pv1_current:
+      name: "PV1 Current"
+      device_id: inverter_q1
+    pv2_current:
+      name: "PV2 Current"
+      device_id: inverter_q1
+    pv3_current:
+      name: "PV3 Current"
+      device_id: inverter_q1
+    pv4_current:
+      name: "PV4 Current"
+      device_id: inverter_q1
+    ac_voltage:
+      name: "AC Voltage"
+      device_id: inverter_q1
+    ac_current:
+      name: "AC Current"
+      device_id: inverter_q1
+    ac_frequency:
+      name: "AC Frequency"
+      device_id: inverter_q1
+    temperature:
+      name: "Inverter Temperature"
+      device_id: inverter_q1
+    generation:
+      name: "Lifetime Generation"
+      device_id: inverter_q1
+    export_total:
+      name: "Lifetime Export"
+      device_id: inverter_q1
+
+# --- Connection and status binary sensors ---
+binary_sensor:
+  - platform: foxess_gateway
+    gateway_id: foxess
+    tls_ready:
+      name: "TLS Server Ready"
+    dns_ready:
+      name: "DNS Server Ready"
+  - platform: foxess_gateway
+    gateway_id: foxess
+    serial: "Q1_SERIAL_NUMBER"
+    connected:
+      name: "Connected"
+      device_id: inverter_q1
+    telemetry_fresh:
+      name: "Telemetry Fresh"
+      device_id: inverter_q1
+    running:
+      name: "Running"
+      device_id: inverter_q1
+    # fault_active is disabled for Q1 until fault structure is validated.
+
+# --- Diagnostics text sensors ---
+text_sensor:
+  - platform: foxess_gateway
+    gateway_id: foxess
+    serial: "Q1_SERIAL_NUMBER"
+    model:
+      name: "Model"
+      device_id: inverter_q1
+      entity_category: diagnostic
+    firmware:
+      name: "Firmware"
+      device_id: inverter_q1
+      entity_category: diagnostic
+    module:
+      name: "Module"
+      device_id: inverter_q1
+      entity_category: diagnostic
+    family:
+      name: "Family"
+      device_id: inverter_q1
+      entity_category: diagnostic
+    operating_state:
+      name: "Operating State"
+      device_id: inverter_q1
+      entity_category: diagnostic
