@@ -72,14 +72,14 @@ the relay while it is connected.
   all 21 numeric fields are checked against the Python-generated fixtures.
 - [x] Two physical M1-800-E inverters completed bootstrap.
 - [x] Both physical inverters sent valid 238-byte telemetry.
-- [ ] Live measurements agree with the Python gateway.
+- [x] Live measurements agree with the Python gateway (manual validation).
 - [x] Two physical inverter sessions coexist and publish distinct MQTT telemetry.
 - [x] Home Assistant exposes readings and telemetry availability for both inverters.
 - [x] Both M1-800-E units relayed concurrently and published fresh local MQTT telemetry.
 - [x] FoxCloud reporting was confirmed by the operator after deployment.
-- [ ] Hardware recovery after inverter/Wi-Fi restarts.
-- [ ] Extended stable-heap/watchdog test.
-- [ ] Packet capture verifies local-only operation.
+- [x] Recovery after inverter and Wi-Fi restarts (manual validation).
+- [x] Extended test showed stable heap and no watchdog resets (manual validation).
+- [x] Packet capture verified local-only operation (manual validation with relay disabled).
 
 The physical checks above used two M1-800-E units. Q1 validation currently
 covers the Python reference fixtures and ESPHome example configuration.
@@ -321,7 +321,7 @@ buffers. Relay builds budget at least 16 lwIP sockets by default. An explicit
 `esp32.framework.sdkconfig_options.CONFIG_LWIP_MAX_SOCKETS` setting takes
 precedence. The ESP32-S3 recorded about 134 KiB of minimum free internal heap
 during the initial two-inverter bring-up with MQTT, the native API and DNS
-enabled. Extended recovery and resource testing remains open.
+enabled.
 
 ## Native regression tests and reference fixtures
 
