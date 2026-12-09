@@ -1,10 +1,30 @@
 #include "foxess_session.h"
 #include "foxess_faults.h"
+#include <algorithm>
 #include <cstring>
+#ifdef ESP_PLATFORM
+#include "esphome/core/log.h"
+#include <cstdio>
+#endif
 #include <vector>
 #include <cctype>
 namespace esphome::foxess_gateway {
 namespace {
+std::string relay_registration_serial(FrameView frame) {
+  // FrameParser has already validated the frame delimiters and CRC.
+  const auto *payload = frame.payload();
+  // The function byte can vary between otherwise identical relay startups.
+  if (frame.family() != 0x7e || frame.payload_size() != 28 ||
+      std::memcmp(payload, "\x01\x00\x02\x02\x0f", 5) != 0)
+    return {};
+  const auto *serial = payload + 5;
+  if (!std::all_of(serial, serial + 15, [](uint8_t c) {
+        return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+      }))
+    return {};
+  return std::string(reinterpret_cast<const char *>(serial), 15);
+}
+
 std::string ascii(const uint8_t *p,size_t n,bool printable_only=false) {
   std::string text;
   for (size_t i=0;i<n;++i) {
@@ -46,6 +66,20 @@ void FoxessSession::redecode() {
 }
 void FoxessSession::on_frame(FrameView f) {
   auto p=f.payload(); size_t n=f.payload_size();
+  if (!saw_initial_frame_) {
+    saw_initial_frame_ = true;
+    initial_function_ = f.function();
+    initial_payload_size_ = n;
+    std::copy_n(p, std::min(n, initial_payload_prefix_.size()), initial_payload_prefix_.begin());
+  }
+  if (!sender_ && inverter_.serial.empty()) {
+    auto serial = relay_registration_serial(f);
+    if (!serial.empty()) {
+      inverter_.serial = std::move(serial);
+      emit(EventType::REGISTERED);
+      return;
+    }
+  }
   bool registration=f.family()==0x7e && n==28 && p[0]==1 && p[1]==0 && p[2]==1 && (p[3]==0x30 || p[3]==0x31);
   if (registration && step_==0 && (sender_ || inverter_.serial.empty())) {
     if (p[4]==0 || p[4]>n-5) return;
@@ -69,6 +103,21 @@ void FoxessSession::on_frame(FrameView f) {
     return;
   }
   if (f.family()==0x7e && std::memcmp(f.device(),"\x02\x00\x00\x00",4)==0 && f.function()==0 && n==238) {
+    if (inverter_.serial.empty() && !missing_serial_logged_) {
+      missing_serial_logged_ = true;
+#ifdef ESP_PLATFORM
+      char prefix[12]{};
+      const size_t count = std::min<size_t>(initial_payload_size_, initial_payload_prefix_.size());
+      size_t offset = 0;
+      for (size_t i = 0; i < count; ++i)
+        offset += std::snprintf(prefix + offset, sizeof(prefix) - offset, i ? " %02x" : "%02x",
+                                static_cast<unsigned>(initial_payload_prefix_[i]));
+      ESP_LOGW("foxess_session", "telemetry_missing_serial session=%u initial_func=0x%02x "
+                                "initial_payload_len=%u initial_payload_prefix=%s",
+               static_cast<unsigned>(id_), static_cast<unsigned>(initial_function_),
+               static_cast<unsigned>(initial_payload_size_), prefix);
+#endif
+    }
     std::memcpy(latest_payload_.data(),p,n); inverter_.has_telemetry=true; inverter_.last_telemetry_ms=now_;
     redecode(); emit(EventType::TELEMETRY);
   } else if (f.family()==0x7e && f.function()==0 && std::memcmp(f.device(),"\x01\x00\x00\x00",4)==0 && n>=32) {

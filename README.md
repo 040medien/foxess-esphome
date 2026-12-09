@@ -83,6 +83,11 @@ collecting local readings and retries automatically. Turning the switch off
 reconnects active relay sessions in local mode and can interrupt a FoxCloud
 firmware update.
 
+Cloud Relay recognizes the alternate M1 startup message for Home Assistant
+discovery. If telemetry arrives before the gateway identifies the inverter,
+the ESPHome log reports `telemetry_missing_serial` once per connection with
+the first frame's function, payload length and first four payload bytes.
+
 ## Moving from the Raspberry Pi gateway
 
 Reuse the inverter Wi-Fi name and password so the inverters can reconnect
