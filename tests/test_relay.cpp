@@ -1,3 +1,4 @@
+#include "foxess_session.h"
 #include "foxess_relay.h"
 #include "fixtures/golden.h"
 
@@ -87,6 +88,54 @@ int main() {
   inverter.readable = true;
   inverter.eof = true;
   assert(step(1003) == Result::END);
+
+  const uint8_t startup_payload[] = "\x01\x00\x02\x02\x0f" "TESTM1SERIAL002" "\x05v2.02\x00" "d";
+  const uint8_t startup_device[] = {0x2a, 0, 0, 0};
+  uint8_t startup[41];
+  assert(make_frame(0x7e, startup_device, 0x2b, startup_payload, sizeof(startup_payload) - 1,
+                    startup, sizeof(startup)) == sizeof(startup));
+  std::vector<uint8_t> replay(std::begin(startup), std::end(startup));
+  uint8_t telemetry[251];
+  const uint8_t telemetry_device[] = {2, 0, 0, 0};
+  assert(make_frame(0x7e, telemetry_device, 0, payload_0, sizeof(payload_0),
+                    telemetry, sizeof(telemetry)) == sizeof(telemetry));
+  replay.insert(replay.end(), std::begin(telemetry), std::end(telemetry));
+
+  unsigned registrations = 0;
+  bool saw_telemetry = false;
+  FoxessSession relay(1, {}, [&](const FoxessEvent &event) {
+    assert(event.inverter.serial == "TESTM1SERIAL002");
+    if (event.type == EventType::REGISTERED) ++registrations;
+    if (event.type == EventType::TELEMETRY) saw_telemetry = true;
+  });
+  RelayPump replay_pump;
+  Stream replay_inverter, replay_cloud;
+  replay_inverter.incoming.assign(replay.begin(), replay.end());
+  replay_inverter.chunk = 7;
+  for (int i = 0; i < 100 && replay_cloud.outgoing.size() < replay.size(); ++i)
+    replay_pump.step(replay_inverter, replay_cloud, i, [&](const uint8_t *data, size_t size) {
+      assert(relay.on_data(data, size, i));
+    });
+  assert(replay_cloud.outgoing == replay && replay_inverter.outgoing.empty());
+  assert(relay.inverter().serial == "TESTM1SERIAL002" && relay.inverter().has_telemetry);
+  assert(relay.on_data(reg_48_0, sizeof(reg_48_0), 101));
+  assert(relay.inverter().serial == "TESTM1SERIAL002" && registrations == 1 && saw_telemetry);
+
+  FoxessSession local(2, [](const uint8_t *, size_t) { assert(false); return false; },
+                      [](const FoxessEvent &) {});
+  assert(local.on_data(startup, sizeof(startup), 1));
+  assert(local.inverter().serial.empty() && local.step() == 0);
+
+  FoxessSession invalid(3, {}, [](const FoxessEvent &) { assert(false); });
+  startup[sizeof(startup) - 3] ^= 1;
+  assert(invalid.on_data(startup, sizeof(startup), 1));
+  assert(invalid.parser().crc_errors == 1 && invalid.inverter().serial.empty());
+  uint8_t bad_payload[sizeof(startup_payload) - 1];
+  std::copy(std::begin(startup_payload), std::end(startup_payload) - 1, bad_payload);
+  bad_payload[5] = ' ';
+  make_frame(0x7e, startup_device, 0x2b, bad_payload, sizeof(bad_payload), startup, sizeof(startup));
+  assert(invalid.on_data(startup, sizeof(startup), 2));
+  assert(invalid.inverter().serial.empty());
 
   RelayPump stalled;
   Stream a, b;

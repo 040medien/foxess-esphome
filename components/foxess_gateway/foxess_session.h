@@ -28,6 +28,11 @@ class FoxessSession {
   std::array<uint8_t,238> latest_payload_{};
   uint64_t now_{};
   unsigned step_{};
+  uint8_t initial_function_{};
+  uint16_t initial_payload_size_{};
+  std::array<uint8_t, 4> initial_payload_prefix_{};
+  bool saw_initial_frame_{false};
+  bool missing_serial_logged_{false};
   bool failed_{false}, previous_fault_{false}, disconnected_{false};
 };
 }
