@@ -13,7 +13,8 @@ namespace {
 std::string relay_registration_serial(FrameView frame) {
   // FrameParser has already validated the frame delimiters and CRC.
   const auto *payload = frame.payload();
-  if (frame.family() != 0x7e || frame.function() != 0x2b || frame.payload_size() != 28 ||
+  // The function byte can vary between otherwise identical relay startups.
+  if (frame.family() != 0x7e || frame.payload_size() != 28 ||
       std::memcmp(payload, "\x01\x00\x02\x02\x0f", 5) != 0)
     return {};
   const auto *serial = payload + 5;

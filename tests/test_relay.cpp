@@ -140,6 +140,20 @@ int main() {
   uint8_t startup[41];
   assert(make_frame(0x7e, startup_device, 0x2b, startup_payload, sizeof(startup_payload) - 1,
                     startup, sizeof(startup)) == sizeof(startup));
+  // The alternate layout identifies a relay session regardless of its function byte.
+  uint8_t alternate[sizeof(startup)];
+  for (unsigned function = 0; function <= UINT8_MAX; ++function) {
+    assert(make_frame(0x7e, startup_device, static_cast<uint8_t>(function), startup_payload,
+                      sizeof(startup_payload) - 1, alternate, sizeof(alternate)) == sizeof(alternate));
+    unsigned registrations = 0;
+    FoxessSession session(1, {}, [&](const FoxessEvent &event) {
+      assert(event.type == EventType::REGISTERED);
+      ++registrations;
+    });
+    assert(session.on_data(alternate, sizeof(alternate), 1));
+    assert(session.inverter().serial == "TESTM1SERIAL002" && registrations == 1);
+  }
+
   // A follower announces its root before it has identified itself.
   InverterRegistry mesh_registry;
   LiveSessionTable mesh_sessions;
