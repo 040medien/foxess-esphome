@@ -107,9 +107,10 @@ void FoxessSession::on_frame(FrameView f) {
 #ifdef ESP_PLATFORM
       char prefix[12]{};
       const size_t count = std::min<size_t>(initial_payload_size_, initial_payload_prefix_.size());
+      size_t offset = 0;
       for (size_t i = 0; i < count; ++i)
-        std::snprintf(prefix + 3 * i, sizeof(prefix) - 3 * i, i ? " %02x" : "%02x",
-                      static_cast<unsigned>(initial_payload_prefix_[i]));
+        offset += std::snprintf(prefix + offset, sizeof(prefix) - offset, i ? " %02x" : "%02x",
+                                static_cast<unsigned>(initial_payload_prefix_[i]));
       ESP_LOGW("foxess_session", "telemetry_missing_serial session=%u initial_func=0x%02x "
                                 "initial_payload_len=%u initial_payload_prefix=%s",
                static_cast<unsigned>(id_), static_cast<unsigned>(initial_function_),
