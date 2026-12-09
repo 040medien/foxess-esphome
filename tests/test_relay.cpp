@@ -1,6 +1,8 @@
 #include "foxess_session.h"
 #include "foxess_relay.h"
+#include "foxess_event_queue.h"
 #include "fixtures/golden.h"
+#include "fixtures/relay_startup.h"
 
 #include <cassert>
 #include <deque>
@@ -46,9 +48,53 @@ struct Stream : RelayStream {
   bool buffered() const override { return buffered_plaintext && !incoming.empty(); }
 };
 
+template<size_t Count>
+void replay_startup(const startup::Frame (&frames)[Count], const std::string &serial,
+                    const std::string &mesh_role, const std::string &mesh_peer = {}) {
+  LiveSessionTable sessions;
+  InverterRegistry registry;
+  for (uint32_t id : {1U, 2U}) {
+    unsigned registrations = 0;
+    FoxessSession session(id, {}, [&](const FoxessEvent &event) {
+      if (event.type == EventType::REGISTERED) {
+        ++registrations;
+        sessions.register_session(id, event.inverter.serial);
+        registry.reconcile_sessions(sessions.snapshot());
+      }
+      registry.apply(event);
+    });
+    RelayPump pump;
+    Stream inverter, cloud;
+    inverter.chunk = cloud.chunk = 7;
+    uint64_t now = 1000 * id;
+    for (const auto &frame : frames) {
+      auto &sender = frame.from_cloud ? cloud : inverter;
+      auto &receiver = frame.from_cloud ? inverter : cloud;
+      const std::vector<uint8_t> expected(frame.bytes.begin(), frame.bytes.end());
+      sender.incoming.assign(expected.begin(), expected.end());
+      receiver.outgoing.clear();
+      for (size_t step = 0; step < expected.size() && receiver.outgoing.size() < expected.size(); ++step)
+        pump.step(inverter, cloud, ++now, [&](const uint8_t *data, size_t size) {
+          assert(session.on_data(data, size, now));
+        });
+      assert(receiver.outgoing == expected);
+    }
+    assert(session.parser().crc_errors == 0 && session.step() == 0 && registrations == 1);
+    assert(registry.devices().size() == 1);
+    const auto &device = registry.devices().at(serial);
+    assert(device.latest_last_owner_session == id && device.latest.has_telemetry);
+    assert(device.latest.mesh_role == mesh_role && device.latest.mesh_peer_serial == mesh_peer);
+    session.disconnect(++now);
+    sessions.unregister_session(id);
+    registry.reconcile_sessions(sessions.snapshot());
+  }
+}
+
 int main() {
   using Result = RelayPump::Result;
   using namespace golden;
+  replay_startup(startup::issue_68, "TESTM1SERIAL002", "root");
+  replay_startup(startup::working_m10300, "TESTM1SERIAL001", "");
   RelayPump pump;
   Stream inverter, cloud;
   std::vector<uint8_t> up(std::begin(reg_48_0), std::end(reg_48_0));
@@ -94,32 +140,43 @@ int main() {
   uint8_t startup[41];
   assert(make_frame(0x7e, startup_device, 0x2b, startup_payload, sizeof(startup_payload) - 1,
                     startup, sizeof(startup)) == sizeof(startup));
-  std::vector<uint8_t> replay(std::begin(startup), std::end(startup));
+  // A follower announces its root before it has identified itself.
+  InverterRegistry mesh_registry;
+  LiveSessionTable mesh_sessions;
+  mesh_sessions.register_session(1, "ROOT");
+  mesh_registry.reconcile_sessions(mesh_sessions.snapshot());
+  unsigned unidentified_telemetry = 0;
+  FoxessSession follower(2, {}, [&](const FoxessEvent &event) {
+    if (event.type == EventType::REGISTERED) {
+      assert(event.inverter.serial == "TESTM1SERIAL002");
+      mesh_sessions.register_session(2, event.inverter.serial);
+      mesh_registry.reconcile_sessions(mesh_sessions.snapshot());
+    }
+    if (event.type == EventType::TELEMETRY && event.inverter.serial.empty()) {
+      ++unidentified_telemetry;
+      assert(!mesh_registry.apply(event));
+    } else {
+      mesh_registry.apply(event);
+    }
+  });
+  const uint8_t follower_role[] = {1, 5, 1, 2, 4, 'R', 'O', 'O', 'T'};
+  uint8_t follower_frame[sizeof(follower_role) + 13];
+  make_frame(0x7f, startup_device, 0x30, follower_role, sizeof(follower_role),
+             follower_frame, sizeof(follower_frame));
+  assert(follower.on_data(follower_frame, sizeof(follower_frame), 1));
+  assert(follower.inverter().mesh_role == "follower" && follower.inverter().mesh_peer_serial == "ROOT");
   uint8_t telemetry[251];
   const uint8_t telemetry_device[] = {2, 0, 0, 0};
-  assert(make_frame(0x7e, telemetry_device, 0, payload_0, sizeof(payload_0),
-                    telemetry, sizeof(telemetry)) == sizeof(telemetry));
-  replay.insert(replay.end(), std::begin(telemetry), std::end(telemetry));
+  make_frame(0x7e, telemetry_device, 0, payload_0, sizeof(payload_0), telemetry, sizeof(telemetry));
+  assert(follower.on_data(telemetry, sizeof(telemetry), 2));
+  assert(unidentified_telemetry == 1 && mesh_registry.devices().size() == 1);
+  assert(!mesh_registry.devices().at("ROOT").latest.has_telemetry);
 
-  unsigned registrations = 0;
-  bool saw_telemetry = false;
-  FoxessSession relay(1, {}, [&](const FoxessEvent &event) {
-    assert(event.inverter.serial == "TESTM1SERIAL002");
-    if (event.type == EventType::REGISTERED) ++registrations;
-    if (event.type == EventType::TELEMETRY) saw_telemetry = true;
-  });
-  RelayPump replay_pump;
-  Stream replay_inverter, replay_cloud;
-  replay_inverter.incoming.assign(replay.begin(), replay.end());
-  replay_inverter.chunk = 7;
-  for (int i = 0; i < 100 && replay_cloud.outgoing.size() < replay.size(); ++i)
-    replay_pump.step(replay_inverter, replay_cloud, i, [&](const uint8_t *data, size_t size) {
-      assert(relay.on_data(data, size, i));
-    });
-  assert(replay_cloud.outgoing == replay && replay_inverter.outgoing.empty());
-  assert(relay.inverter().serial == "TESTM1SERIAL002" && relay.inverter().has_telemetry);
-  assert(relay.on_data(reg_48_0, sizeof(reg_48_0), 101));
-  assert(relay.inverter().serial == "TESTM1SERIAL002" && registrations == 1 && saw_telemetry);
+  assert(follower.on_data(startup, sizeof(startup), 3));
+  assert(follower.on_data(telemetry, sizeof(telemetry), 4));
+  const auto &follower_state = mesh_registry.devices().at("TESTM1SERIAL002").latest;
+  assert(follower_state.has_telemetry && follower_state.mesh_peer_serial == "ROOT");
+  assert(!mesh_registry.devices().at("ROOT").latest.has_telemetry);
 
   FoxessSession local(2, [](const uint8_t *, size_t) { assert(false); return false; },
                       [](const FoxessEvent &) {});
