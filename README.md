@@ -1,3 +1,8 @@
+> [!IMPORTANT]
+> **Development of FoxESS Gateway for ESPHome has been discontinued.**
+> Use [FoxESS Local](https://github.com/040medien/foxess_local) for a much easier setup directly in Home Assistant.
+> You can install it from the Home Assistant Marketplace by adding it as a custom integration repository.
+
 # FoxESS Gateway for ESPHome
 
 See your FoxESS inverter's solar production, energy totals and health in
